@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CyberPong - Liceo Classico Edition</title>
+    <style>
+        body {
+            background-color: #0f0c29;
+            color: #00d2ff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        h1 {
+            text-shadow: 0 0 10px #00d2ff;
+            margin-bottom: 10px;
+            font-variant: small-caps;
+        }
+
+        canvas {
+            border: 4px solid #3a47d5;
+            box-shadow: 0 0 20px #240b36;
+            background-color: #000;
+            cursor: none;
+        }
+
+        .ui {
+            margin-top: 15px;
+            text-align: center;
+        }
+
+        kbd {
+            background: #333;
+            border-radius: 3px;
+            padding: 2px 6px;
+            color: #fff;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>CyberPong</h1>
+    
+    <canvas id="pongCanvas" width="800" height="400"></canvas>
+
+    <div class="ui">
+        <p>Muovi il mouse per controllare la racchetta sinistra</p>
+        <p><small>La CPU (Destra) diventerà più forte ogni volta che segni!</small></p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById("pongCanvas");
+        const ctx = canvas.getContext("2d");
+
+        // Configurazione Oggetti
+        const ball = {
+            x: canvas.width / 2,
+            y: canvas.height / 2,
+            radius: 10,
+            velocityX: 5,
+            velocityY: 5,
+            speed: 5,
+            color: "#00d2ff"
+        };
+
+        const user = {
+            x: 0,
+            y: (canvas.height - 100) / 2,
+            width: 10,
+            height: 100,
+            score: 0,
+            color: "#00d2ff"
+        };
+
+        const com = {
+            x: canvas.width - 10,
+            y: (canvas.height - 100) / 2,
+            width: 10,
+            height: 100,
+            score: 0,
+            color: "#ff007f",
+            level: 0.05 // Difficoltà iniziale
+        };
+
+        const net = {
+            x: (canvas.width - 2) / 2,
+            y: 0,
+            p_width: 2,
+            p_height: 10,
+            color: "rgba(255, 255, 255, 0.2)"
+        };
+
+        // Funzioni di Disegno
+        function drawRect(x, y, w, h, color) {
+            ctx.fillStyle = color;
+            ctx.fillRect(x, y, w, h);
+        }
+
+        function drawArc(x, y, r, color) {
+            ctx.fillStyle = color;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2, true);
+            ctx.closePath();
+            ctx.fill();
+            
+            // Effetto bagliore
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = color;
+        }
+
+        function drawNet() {
+            for (let i = 0; i <= canvas.height; i += 15) {
+                drawRect(net.x, net.y + i, net.p_width, net.p_height, net.color);
+            }
+        }
+
+        function drawText(text, x, y) {
+            ctx.fillStyle = "#FFF";
+            ctx.font = "45px Arial";
+            ctx.shadowBlur = 0;
+            ctx.fillText(text, x, y);
+        }
+
+        // Controllo Mouse
+        canvas.addEventListener("mousemove", getMousePos);
+
+        function getMousePos(evt) {
+            let rect = canvas.getBoundingClientRect();
+            user.y = evt.clientY - rect.top - user.height / 2;
+        }
+
+        // Reset della palla
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height / 2;
+            ball.velocityX = -ball.velocityX;
+            ball.speed = 5;
+        }
+
+        // Gestione collisioni
+        function collision(b, p) {
+            p.top = p.y;
+            p.bottom = p.y + p.height;
+            p.left = p.x;
+            p.right = p.x + p.width;
+
+            b.top = b.y - b.radius;
+            b.bottom = b.y + b.radius;
+            b.left = b.x - b.radius;
+            b.right = b.x + b.radius;
+
+            return b.right > p.left && b.bottom > p.top && b.left < p.right && b.top < p.bottom;
+        }
+
+        // Logica di aggiornamento
+        function update() {
+            // Punteggio
+            if (ball.x - ball.radius < 0) {
+                com.score++;
+                resetBall();
+            } else if (ball.x + ball.radius > canvas.width) {
+                user.score++;
+                com.level += 0.01; // La CPU impara!
+                resetBall();
+            }
+
+            ball.x += ball.velocityX;
+            ball.y += ball.velocityY;
+
+            // AI Semplice
+            com.y += (ball.y - (com.y + com.height / 2)) * com.level;
+
+            // Rimbalzo pareti
+            if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+                ball.velocityY = -ball.velocityY;
+            }
+
+            // Controllo quale giocatore sta colpendo
+            let player = (ball.x + ball.radius < canvas.width / 2) ? user : com;
+
+            if (collision(ball, player)) {
+                // Dove la palla colpisce la racchetta
+                let collidePoint = (ball.y - (player.y + player.height / 2));
+                collidePoint = collidePoint / (player.height / 2);
+
+                // Angolo di rimbalzo
+                let angleRad = (Math.PI / 4) * collidePoint;
+
+                // Direzione X
+                let direction = (ball.x + ball.radius < canvas.width / 2) ? 1 : -1;
+                ball.velocityX = direction * ball.speed * Math.cos(angleRad);
+                ball.velocityY = ball.speed * Math.sin(angleRad);
+
+                // Aumenta velocità
+                ball.speed += 0.3;
+            }
+        }
+
+        // Funzione Render principale
+        function render() {
+            // Pulisci canvas
+            drawRect(0, 0, canvas.width, canvas.height, "#000");
+
+            drawNet();
+            drawText(user.score, canvas.width / 4, canvas.height / 5);
+            drawText(com.score, 3 * canvas.width / 4, canvas.height / 5);
+
+            drawRect(user.x, user.y, user.width, user.height, user.color);
+            drawRect(com.x, com.y, com.width, com.height, com.color);
+            drawArc(ball.x, ball.y, ball.radius, ball.color);
+        }
+
+        function game() {
+            update();
+            render();
+        }
+
+        // Loop a 60 FPS
+        const framePerSecond = 60;
+        setInterval(game, 1000 / framePerSecond);
+    </script>
+</body>
+</html>
